@@ -119,7 +119,7 @@ private fun diagnostics(ctx: Context): List<Pair<String, Boolean>> {
         out += if (s.isRaining == true) {
             "Pluie station : confirmée · $rate mm/h · humidité $hum %" to true
         } else {
-            "Pluie station : détection ignorée (débit $rate mm/h, humidité $hum %), probablement un faux positif" to false
+            "Pluie station : détection ignorée (débit $rate mm/h < 0,1, humidité $hum %), probablement un faux positif" to false
         }
     }
 

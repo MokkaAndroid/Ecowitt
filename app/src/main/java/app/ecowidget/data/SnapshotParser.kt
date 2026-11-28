@@ -9,8 +9,8 @@ import org.json.JSONObject
  */
 object SnapshotParser {
 
-    private const val CONFIRM_RATE_MM_H = 0.5
-    private const val CONFIRM_HUMIDITY = 65.0
+    /** Débit minimal pour retenir une pluie : l'état « pluie » du piézo seul ne suffit plus (il reste parfois bloqué). */
+    private const val CONFIRM_RATE_MM_H = 0.1
 
     fun parse(data: JSONObject): WeatherSnapshot {
         val rainRate = data.num("rainfall", "rain_rate") ?: data.num("rainfall_piezo", "rain_rate")
@@ -20,10 +20,10 @@ object SnapshotParser {
             rainRate == null && piezoState == null -> null
             else -> (rainRate ?: 0.0) > 0.0 || piezoState == 1.0
         }
-        // Le capteur piézo se déclenche parfois à tort (vent, poussières, insectes) : une détection n'est
-        // retenue que si le débit est net ou si l'air est assez humide pour qu'il pleuve vraiment.
+        // Le capteur piézo se déclenche parfois à tort (vent, poussières, rosée) ou garde l'état « pluie » après coup :
+        // une détection n'est retenue que si le débit mesuré atteint le seuil.
         val raining: Boolean? = when (detected) {
-            true -> (rainRate ?: 0.0) >= CONFIRM_RATE_MM_H || (humidity ?: 100.0) >= CONFIRM_HUMIDITY
+            true -> (rainRate ?: 0.0) >= CONFIRM_RATE_MM_H
             else -> detected
         }
 
