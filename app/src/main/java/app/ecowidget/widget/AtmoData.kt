@@ -555,6 +555,10 @@ internal object AtmoData {
             return AMod.Rain(title, sub, "", "", day?.let { fm(it, 1) + " mm" } ?: "", minutes, hours)
         }
         val nm = d.f?.nextRainMin
+        // Le scénario « pluie » peut être maintenu quelques minutes après coup : sans aucune pluie prévue, on le dit.
+        if (firstWet == null && nm == null && d.mm12 < 0.1) {
+            return AMod.Rain("Pas de pluie prévue", "Sec sur 12 h", pop?.let { fm(it, 0) } ?: "", " %", "", minutes, hours)
+        }
         val title = when {
             nm != null && nm in 1..90 -> "Pluie dans " + OmFormat.delay(nm)
             firstWet != null -> "Pluie vers " + hms(d, max(firstWet.first - H, now))
