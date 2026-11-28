@@ -123,6 +123,15 @@ private fun diagnostics(ctx: Context): List<Pair<String, Boolean>> {
         }
     }
 
+    // Pluie « maintenant » : toutes les sources côte à côte, pour comprendre un affichage inattendu.
+    WeatherRepository.cached(ctx).snapshot?.let { s ->
+        fun f2(v: Double?) = v?.let { String.format(java.util.Locale.FRANCE, "%.2f", it) } ?: "—"
+        val step = WeatherRepository.forecast(ctx)?.rainSteps?.firstOrNull()?.mmPerHour
+        val shown = s.isRaining == true || maxOf(step ?: 0.0, s.rainRate ?: 0.0) >= 0.1
+        out += ("Pluie maintenant : station " + f2(s.rainRate) + " mm/h · détectée " + (s.rainDetected?.let { if (it) "oui" else "non" } ?: "—") +
+            " · retenue " + (s.isRaining?.let { if (it) "oui" else "non" } ?: "—") + " · modèle " + f2(step) + " mm/h · affichée " + if (shown) "oui" else "non") to !shown
+    }
+
     val histAt = Storage.historyAt(ctx)
     val histErr = Storage.historyError(ctx)
     val points = runCatching {
