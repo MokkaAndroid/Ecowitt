@@ -415,6 +415,78 @@ object Storage {
 
     fun saveAirError(ctx: Context, message: String?) = putOrRemove(ctx, "air_error", message)
 
+    // ---- Netatmo (optionnel) : identifiants et jetons chiffrés, dernière réponse en clair ----
+
+    class NetatmoCreds(val clientId: String, val clientSecret: String, val refreshToken: String) {
+        val isComplete: Boolean get() = clientId.isNotBlank() && clientSecret.isNotBlank() && refreshToken.isNotBlank()
+    }
+
+    fun netatmoCreds(ctx: Context): NetatmoCreds = try {
+        val p = securePrefs(ctx)
+        NetatmoCreds(
+            p.getString("nt_client_id", "").orEmpty(),
+            p.getString("nt_client_secret", "").orEmpty(),
+            p.getString("nt_refresh", "").orEmpty(),
+        )
+    } catch (e: Exception) {
+        NetatmoCreds("", "", "")
+    }
+
+    fun saveNetatmoCreds(ctx: Context, c: NetatmoCreds) {
+        val e = securePrefs(ctx).edit()
+            .putString("nt_client_id", c.clientId.trim())
+            .putString("nt_client_secret", c.clientSecret.trim())
+            .putString("nt_refresh", c.refreshToken.trim())
+        // Nouveaux identifiants : l'ancien jeton d'accès n'est plus valable.
+        e.remove("nt_access").remove("nt_access_exp").apply()
+    }
+
+    fun netatmoAccess(ctx: Context): Pair<String, Long>? = try {
+        val p = securePrefs(ctx)
+        val t = p.getString("nt_access", null)
+        val exp = p.getLong("nt_access_exp", 0L)
+        if (t.isNullOrBlank() || exp <= 0L) null else t to exp
+    } catch (e: Exception) {
+        null
+    }
+
+    fun saveNetatmoTokens(ctx: Context, t: NetatmoClient.Tokens) {
+        securePrefs(ctx).edit()
+            .putString("nt_refresh", t.refresh)
+            .putString("nt_access", t.access)
+            .putLong("nt_access_exp", t.expiresAtMs)
+            .apply()
+    }
+
+    fun netatmoRaw(ctx: Context): String? = plain(ctx).getString("nt_raw", null)
+    fun netatmoAt(ctx: Context): Long = plain(ctx).getLong("nt_at", 0L)
+    fun netatmoError(ctx: Context): String? = plain(ctx).getString("nt_error", null)
+    fun netatmoModuleId(ctx: Context): String? = plain(ctx).getString("nt_module", null)
+
+    fun saveNetatmo(ctx: Context, raw: String, atMs: Long) {
+        plain(ctx).edit().putString("nt_raw", raw).putLong("nt_at", atMs).apply()
+    }
+
+    fun saveNetatmoError(ctx: Context, message: String?) = putOrRemove(ctx, "nt_error", message)
+
+    fun saveNetatmoModuleId(ctx: Context, id: String?) = putOrRemove(ctx, "nt_module", id)
+
+    /** Modules connus d'après la dernière réponse en cache. */
+    fun netatmoModules(ctx: Context): List<NetatmoModule> {
+        val raw = netatmoRaw(ctx) ?: return emptyList()
+        return runCatching { NetatmoClient.parse(org.json.JSONObject(raw)) }.getOrDefault(emptyList())
+    }
+
+    /** Mesure à afficher dans le widget : module choisi, mesure de moins de 90 min, sinon null. */
+    fun netatmoReading(ctx: Context): NetatmoReading? {
+        if (!netatmoCreds(ctx).isComplete) return null
+        val m = NetatmoClient.pick(netatmoModules(ctx), netatmoModuleId(ctx)) ?: return null
+        val t = m.temp ?: return null
+        val ts = m.timeSec
+        if (ts != null && System.currentTimeMillis() / 1000 - ts > 90 * 60) return null
+        return NetatmoReading(m.label, t, m.humidity, ts)
+    }
+
     private fun putOrRemove(ctx: Context, key: String, value: String?) {
         plain(ctx).edit().apply {
             if (value == null) remove(key) else putString(key, value)

@@ -27,6 +27,7 @@ object WeatherRepository {
     private const val NOWCAST_MAX_AGE_MS = 60 * 60_000L
     private const val AIR_MAX_AGE_MS = 6 * 3600_000L
     private const val FORCE_MIN_GAP_MS = 60_000L
+    private const val NETATMO_TTL_MS = 9 * 60_000L
     private const val FORECAST_MAX_AGE_MS = 3 * 3600_000L
 
     // ---------- Lecture locale (instantanée) ----------
@@ -94,7 +95,9 @@ object WeatherRepository {
                     err
                 }
                 val forecast = async { refreshOpenMeteo(app, now, force) }
+                val netatmo = async { refreshNetatmo(app, now, force) }
                 forecast.await()
+                netatmo.await()
                 ecowitt.await()
             }
         }
@@ -146,6 +149,38 @@ object WeatherRepository {
         val base = OmCatalog.needs(ids)
         // Modes à tuiles : les fiches détaillées ont besoin de 8 jours et de séries horaires supplémentaires.
         return if (Storage.widgetMode(app) != WidgetMode.CLASSIC) base + DetailData.NEEDS else base
+    }
+
+    /** Netatmo (optionnel) : les stations ne publient qu'une mesure toutes les 10 min, inutile d'interroger plus souvent. */
+    private fun refreshNetatmo(app: Context, now: Long, force: Boolean) {
+        val c = Storage.netatmoCreds(app)
+        if (!c.isComplete) return
+        if (!due(Storage.netatmoAt(app), NETATMO_TTL_MS, force, now)) return
+        fetchNetatmo(app)
+    }
+
+    /** Une lecture Netatmo complète (renouvelle le jeton si besoin). Retourne un message d'erreur ou null. */
+    fun fetchNetatmo(app: Context): String? {
+        val c = Storage.netatmoCreds(app)
+        if (!c.isComplete) return "Identifiants Netatmo manquants"
+        return try {
+            var access = Storage.netatmoAccess(app)?.takeIf { it.second - System.currentTimeMillis() > 120_000L }?.first
+            if (access == null) {
+                val t = NetatmoClient.refresh(c.clientId, c.clientSecret, c.refreshToken)
+                Storage.saveNetatmoTokens(app, t)
+                access = t.access
+            }
+            val body = NetatmoClient.fetchStations(access)
+            Storage.saveNetatmo(app, body.toString(), System.currentTimeMillis())
+            Storage.saveNetatmoError(app, null)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = NetatmoClient.describe(e)
+            Storage.saveNetatmoError(app, msg)
+            msg
+        }
     }
 
     private fun refreshOpenMeteo(app: Context, now: Long, force: Boolean) {

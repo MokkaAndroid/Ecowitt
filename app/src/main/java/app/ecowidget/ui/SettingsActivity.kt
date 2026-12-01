@@ -62,6 +62,7 @@ import app.ecowidget.data.Metric
 import app.ecowidget.data.MeteoFranceClient
 import app.ecowidget.data.ModelCheck
 import app.ecowidget.data.ModelLeadCheck
+import app.ecowidget.data.NetatmoClient
 import app.ecowidget.data.OpenMeteoClient
 import app.ecowidget.data.Place
 import app.ecowidget.data.SnapshotParser
@@ -135,6 +136,18 @@ private fun diagnostics(ctx: Context): List<Pair<String, Boolean>> {
             " · retenue " + (s.isRaining?.let { if (it) "oui" else "non" } ?: "—") + " · modèle " + f2(step) + " mm/h · affichée " + if (shown) "oui" else "non") to !shown
     }
 
+    if (Storage.netatmoCreds(ctx).isComplete) {
+        val ntAt = Storage.netatmoAt(ctx)
+        val ntErr = Storage.netatmoError(ctx)
+        val shown = Storage.netatmoReading(ctx)
+        out += when {
+            ntErr != null -> "Netatmo : échec · $ntErr" to false
+            ntAt > 0 && shown != null -> "Netatmo : OK à ${clock(ntAt)} · ${shown.label} ${Metric.fmt(shown.temp, 1)}°" to true
+            ntAt > 0 -> "Netatmo : OK à ${clock(ntAt)} · aucune mesure récente à afficher" to false
+            else -> "Netatmo : pas encore chargé" to false
+        }
+    }
+
     val histAt = Storage.historyAt(ctx)
     val histErr = Storage.historyError(ctx)
     val points = runCatching {
@@ -203,6 +216,18 @@ internal fun SettingsScreen(tick: Int, embedded: Boolean = false) {
     var mfBusy by remember { mutableStateOf(false) }
     var mfLines by remember { mutableStateOf<List<MeteoFranceClient.TestLine>>(emptyList()) }
     var interval by remember { mutableIntStateOf(Storage.intervalMinutes(ctx)) }
+
+    // Netatmo (facultatif) : identifiants et jetons chiffrés, jamais affichés en clair par défaut.
+    val ntStored = remember { Storage.netatmoCreds(ctx) }
+    var ntId by remember { mutableStateOf(ntStored.clientId) }
+    var ntSecret by remember { mutableStateOf(ntStored.clientSecret) }
+    var ntRefresh by remember { mutableStateOf(ntStored.refreshToken) }
+    var ntReveal by remember { mutableStateOf(false) }
+    var ntBusy by remember { mutableStateOf(false) }
+    var ntResult by remember { mutableStateOf<String?>(null) }
+    var ntOk by remember { mutableStateOf(false) }
+    var ntMods by remember { mutableStateOf(Storage.netatmoModules(ctx)) }
+    var ntChosen by remember { mutableStateOf(Storage.netatmoModuleId(ctx)) }
     var widgetMode by remember { mutableStateOf(Storage.widgetMode(ctx)) }
     var widgetStyle by remember { mutableStateOf(Storage.widgetStyle(ctx)) }
 
@@ -640,6 +665,119 @@ internal fun SettingsScreen(tick: Int, embedded: Boolean = false) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (line.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
+                }
+            }
+
+            Section("Netatmo (facultatif)") {
+                Text(
+                    "Affiche en petit, près de la température Ecowitt, la mesure d'un module Netatmo. " +
+                        "Sur dev.netatmo.com : crée une application, puis « Token generator » avec l'autorisation read_station. " +
+                        "Reporte ici Client ID, Client secret et Refresh token.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = ntId,
+                    onValueChange = { ntId = it.trim() },
+                    label = { Text("Client ID") },
+                    singleLine = true,
+                    visualTransformation = if (ntReveal) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = ntSecret,
+                    onValueChange = { ntSecret = it.trim() },
+                    label = { Text("Client secret") },
+                    singleLine = true,
+                    visualTransformation = if (ntReveal) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = ntRefresh,
+                    onValueChange = { ntRefresh = it.trim() },
+                    label = { Text("Refresh token") },
+                    singleLine = true,
+                    visualTransformation = if (ntReveal) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { ntReveal = !ntReveal }) {
+                        Text(if (ntReveal) "Masquer les identifiants" else "Afficher les identifiants")
+                    }
+                    TextButton(
+                        onClick = {
+                            Storage.saveNetatmoCreds(ctx, Storage.NetatmoCreds("", "", ""))
+                            Storage.saveNetatmo(ctx, "{}", 0L)
+                            Storage.saveNetatmoError(ctx, null)
+                            Storage.saveNetatmoModuleId(ctx, null)
+                            ntId = ""
+                            ntSecret = ""
+                            ntRefresh = ""
+                            ntMods = emptyList()
+                            ntChosen = null
+                            ntResult = null
+                            scope.launch { WidgetRefresh.all(ctx) }
+                        },
+                    ) { Text("Effacer") }
+                }
+                Button(
+                    enabled = !ntBusy && ntId.isNotBlank() && ntSecret.isNotBlank() && ntRefresh.isNotBlank(),
+                    onClick = {
+                        Storage.saveNetatmoCreds(ctx, Storage.NetatmoCreds(ntId, ntSecret, ntRefresh))
+                        ntBusy = true
+                        ntResult = null
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) { WeatherRepository.fetchNetatmo(ctx) }
+                            ntMods = Storage.netatmoModules(ctx)
+                            // Le jeton de rafraîchissement a été renouvelé : on garde le nouveau.
+                            ntRefresh = Storage.netatmoCreds(ctx).refreshToken
+                            if (err == null) {
+                                val m = NetatmoClient.pick(ntMods, ntChosen)
+                                val mt = m?.temp
+                                ntOk = true
+                                ntResult = if (m != null && mt != null) {
+                                    "Connexion réussie · " + m.label + " " + Metric.fmt(mt, 1) + "°"
+                                } else {
+                                    "Connexion réussie, mais aucun module avec une température"
+                                }
+                                withContext(Dispatchers.IO) { WidgetRefresh.all(ctx) }
+                            } else {
+                                ntOk = false
+                                ntResult = "Échec : $err"
+                            }
+                            ntBusy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (ntBusy) "Test en cours…" else "Enregistrer et tester Netatmo")
+                }
+                ntResult?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (ntOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (ntMods.any { it.temp != null }) {
+                    Text("Module affiché dans le widget :", style = MaterialTheme.typography.bodyMedium)
+                    val shownId = NetatmoClient.pick(ntMods, ntChosen)?.id
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ntMods.filter { it.temp != null }.forEach { m ->
+                            FilterChip(
+                                selected = m.id == shownId,
+                                onClick = {
+                                    ntChosen = m.id
+                                    Storage.saveNetatmoModuleId(ctx, m.id)
+                                    scope.launch { WidgetRefresh.all(ctx) }
+                                },
+                                label = { Text(m.label + " · " + Metric.fmt(m.temp ?: 0.0, 1) + "°") },
+                            )
+                        }
+                    }
                 }
             }
 

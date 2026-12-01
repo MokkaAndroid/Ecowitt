@@ -8,6 +8,7 @@ import app.ecowidget.data.Metric
 import app.ecowidget.data.OmFormat
 import app.ecowidget.data.OmSection
 import app.ecowidget.data.RainColors
+import app.ecowidget.data.Storage
 import app.ecowidget.data.Tone
 import app.ecowidget.data.WeatherCodes
 import java.time.Instant
@@ -153,6 +154,8 @@ internal class AModel(
     val air: AAir?,
     val pollen: APollen,
     val mod: AMod,
+    /** Température Netatmo (facultatif), affichée en petit près de la température principale. */
+    val net: String? = null,
 )
 
 internal object AtmoData {
@@ -372,7 +375,8 @@ internal object AtmoData {
         val mod = module(d, i, scn, hero, offline)
         val place = placeName?.substringBefore(',')?.trim().orEmpty()
         val alt = i.altM?.let { Math.round(it).toString() + " m" }.orEmpty()
-        return AModel(scn, place, alt, pill, hero.value, hero.feel, lo, hi, cur, offline, wind, chip2, hours, days, air, pollen, mod)
+        val net = if (offline) null else Storage.netatmoReading(ctx)?.let { neg(fm(it.temp, 1)) + "°" }
+        return AModel(scn, place, alt, pill, hero.value, hero.feel, lo, hi, cur, offline, wind, chip2, hours, days, air, pollen, mod, net)
     }
 
     /** Couleur d'icône des maquettes : soleil orangé, éclaircies turquoise (orangé en chaleur), nuage gris, pluie bleue, neige claire, orage ambre. */

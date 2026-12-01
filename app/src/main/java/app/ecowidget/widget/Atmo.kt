@@ -288,6 +288,8 @@ internal object Atmo {
             fill(g, PX, 43f, bw, 15f, 6f, AP.GR)
             g.text("DERNIÈRE VALEUR", PX + 7f, 50.5f, 10.5f, 700, 0xFF101216.toInt())
         }
+        // Netatmo (facultatif) : petite température au-dessus de la température principale
+        m.net?.let { v -> runs(g, PX, bl(50f, 11f), listOf(Run("Netatmo ", 10.5f, 400, T2), Run(v, 12f, 700, TX))) }
         val xr = vw - PX
         // Ressenti
         m.feel?.let { f -> runs(g, xr, bl(55f, 12f), listOf(Run("Ressenti ", 12f, 400, T2), Run(f, 12f, 600, TX)), right = true) }
