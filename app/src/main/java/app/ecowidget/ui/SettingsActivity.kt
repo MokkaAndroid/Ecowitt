@@ -15,6 +15,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -180,7 +183,7 @@ private fun diagnostics(ctx: Context): List<Pair<String, Boolean>> {
 }
 
 @Composable
-private fun SettingsScreen(tick: Int) {
+internal fun SettingsScreen(tick: Int, embedded: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -227,7 +230,10 @@ private fun SettingsScreen(tick: Int) {
     val macValid = mac.isBlank() || Credentials.isValidMac(mac)
     val credsOk = appKey.isNotBlank() && apiKey.isNotBlank() && Credentials.isValidMac(mac)
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (embedded) WindowInsets.statusBars else WindowInsets.systemBars,
+    ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)

@@ -71,7 +71,7 @@ private fun loadInputs(ctx: Context): DetailInputs {
 }
 
 @Composable
-private fun SheetHost(tile: Tile, onTile: (Tile) -> Unit, onClose: () -> Unit) {
+internal fun SheetHost(tile: Tile, onTile: (Tile) -> Unit, onClose: (() -> Unit)?) {
     val ctx = LocalContext.current
     val version by WidgetRefresh.version.collectAsState()
     // Recalculé à chaque actualisation du widget : la fiche reste à jour quand elle est ouverte.

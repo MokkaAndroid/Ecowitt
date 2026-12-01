@@ -15,15 +15,20 @@
         android:theme="@style/Theme.Ecowidget"
         android:usesCleartextTraffic="false">
 
-        <!-- Écran principal : identifiants Ecowitt + réglages d'actualisation -->
+        <!-- Écran principal : onglets Météo (fiches) et Réglages -->
         <activity
-            android:name=".ui.SettingsActivity"
+            android:name=".ui.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Réglages seuls (ouverts depuis la configuration d'un widget) -->
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false" />
 
         <!-- Personnalisation d'un widget (lancée à l'ajout, et via « Reconfigurer ») -->
         <activity

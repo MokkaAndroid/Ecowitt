@@ -89,11 +89,11 @@ private fun Hue.alpha(a: Float): Color = Color(c).copy(alpha = a)
 // ───────────────────────────── Écran ─────────────────────────────
 
 @Composable
-fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: () -> Unit) {
+fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?) {
     Column(
         modifier = Modifier.fillMaxSize().background(Dim).statusBarsPadding(),
     ) {
-        Spacer(Modifier.fillMaxWidth().height(16.dp).clickable(onClick = onClose))
+        Spacer(Modifier.fillMaxWidth().height(16.dp).then(if (onClose != null) Modifier.clickable(onClick = onClose) else Modifier))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -101,7 +101,7 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: () -> Unit) {
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(SheetBg)
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .then(if (onClose != null) Modifier.navigationBarsPadding() else Modifier)
                 .padding(top = 10.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -121,7 +121,7 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Header(sheet: Sheet, onClose: () -> Unit) {
+private fun Header(sheet: Sheet, onClose: (() -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -137,11 +137,13 @@ private fun Header(sheet: Sheet, onClose: () -> Unit) {
             Text(sheet.title, color = Hue.TXT.col(), fontSize = 19.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
             Text(sheet.subtitle, color = Hue.MUTED.col(), fontSize = 12.sp, lineHeight = 16.sp)
         }
+        if (onClose != null) {
         Box(
             modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(Hue.CARD.col()).clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
             Image(painterResource(R.drawable.mk_close), "Fermer la fiche", Modifier.size(18.dp), colorFilter = ColorFilter.tint(Hue.TXT.col()))
+        }
         }
     }
 }
