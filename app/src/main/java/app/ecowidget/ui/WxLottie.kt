@@ -117,31 +117,31 @@ class WxScene(val layers: List<WxLayer>) {
 
             when {
                 code in intArrayOf(95, 96, 99) -> {
-                    layers += WxLayer(R.raw.lt_clouds_dark, 0.7)
-                    layers += WxLayer(R.raw.lt_rain, 0.8, 1.4f)
+                    layers += WxLayer(R.raw.lt_clouds_dark, 0.7f)
+                    layers += WxLayer(R.raw.lt_rain, 0.8f, 1.4f)
                     layers += WxLayer(R.raw.lt_storm, 1f)
                 }
                 raining || code in intArrayOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82) -> {
                     val lv = rainLevel()
-                    layers += WxLayer(R.raw.lt_clouds_dark, if (lv == 0) 0.45 else 0.65)
-                    layers += WxLayer(R.raw.lt_rain, doubleArrayOf(0.45, 0.7, 0.9)[lv].toFloat(), floatArrayOf(0.7f, 1f, 1.4f)[lv])
+                    layers += WxLayer(R.raw.lt_clouds_dark, if (lv == 0) 0.45f else 0.65f)
+                    layers += WxLayer(R.raw.lt_rain, floatArrayOf(0.45f, 0.7f, 0.9f)[lv], floatArrayOf(0.7f, 1f, 1.4f)[lv])
                 }
                 code in intArrayOf(71, 73, 75, 77, 85, 86) -> {
-                    layers += WxLayer(R.raw.lt_clouds_dark, 0.5)
-                    layers += WxLayer(R.raw.lt_snow, 0.9, if (code == 71) 0.8f else if (code == 75 || code == 86) 1.5f else 1f)
+                    layers += WxLayer(R.raw.lt_clouds_dark, 0.5f)
+                    layers += WxLayer(R.raw.lt_snow, 0.9f, if (code == 71) 0.8f else if (code == 75 || code == 86) 1.5f else 1f)
                 }
-                code == 45 || code == 48 -> layers += WxLayer(R.raw.lt_fog, 0.45)
-                code == 3 -> layers += WxLayer(R.raw.lt_clouds, 0.6)
+                code == 45 || code == 48 -> layers += WxLayer(R.raw.lt_fog, 0.45f)
+                code == 3 -> layers += WxLayer(R.raw.lt_clouds, 0.6f)
                 code == 2 -> {
-                    layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.7)
-                    layers += WxLayer(R.raw.lt_clouds, 0.5)
+                    layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.7f)
+                    layers += WxLayer(R.raw.lt_clouds, 0.5f)
                 }
-                else -> layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.85)
+                else -> layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.85f)
             }
             // vent fort : traits qui défilent, plus vite quand les rafales augmentent
             val gust = s?.windGust
             if (gust != null && gust >= 40.0) {
-                layers += WxLayer(R.raw.lt_wind, 0.5, (gust / 40.0).coerceIn(0.8, 2.0).toFloat())
+                layers += WxLayer(R.raw.lt_wind, 0.5f, (gust / 40.0).coerceIn(0.8, 2.0).toFloat())
             }
             return WxScene(layers)
         }
