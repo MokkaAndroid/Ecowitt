@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ecowidget.R
 import app.ecowidget.data.AddressClient
 import app.ecowidget.data.Credentials
 import app.ecowidget.data.EcowittClient
@@ -359,13 +363,7 @@ internal fun SettingsScreen(tick: Int, embedded: Boolean = false) {
                 ) {
                     Text(if (testing) "Test en cours…" else "Enregistrer et tester")
                 }
-                testResult?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (testOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                }
+                testResult?.let { ResultLine(it, testOk) }
             }
 
             Section("Position pour les prévisions") {
@@ -755,13 +753,7 @@ internal fun SettingsScreen(tick: Int, embedded: Boolean = false) {
                 ) {
                     Text(if (ntBusy) "Test en cours…" else "Enregistrer et tester Netatmo")
                 }
-                ntResult?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (ntOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                }
+                ntResult?.let { ResultLine(it, ntOk) }
                 if (ntMods.any { it.temp != null }) {
                     Text("Module affiché dans le widget :", style = MaterialTheme.typography.bodyMedium)
                     val shownId = NetatmoClient.pick(ntMods, ntChosen)?.id
@@ -1190,4 +1182,20 @@ private fun shareCsv(ctx: android.content.Context, f: java.io.File) {
         .putExtra(android.content.Intent.EXTRA_SUBJECT, "Ecowidget · comparaison des modèles")
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     ctx.startActivity(android.content.Intent.createChooser(send, "Partager le CSV").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** Résultat d'un test de connexion : coche verte animée si réussi, croix rouge sinon. */
+@Composable
+private fun ResultLine(text: String, ok: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        key(text, ok) {
+            WxLottie(if (ok) R.raw.lt_check else R.raw.lt_cross, Modifier.size(30.dp), once = true, contentScale = ContentScale.Fit)
+        }
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }

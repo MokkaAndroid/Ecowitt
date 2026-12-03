@@ -16,8 +16,8 @@ android {
         applicationId = "app.ecowidget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.9.14"
+        versionCode = 50
+        versionName = "0.9.15"
     }
 
     signingConfigs {
@@ -65,4 +65,5 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.lottie.compose)
 }

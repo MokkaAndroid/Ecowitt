@@ -13,6 +13,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import app.ecowidget.data.WeatherRepository
+import app.ecowidget.widget.WidgetRefresh
+import kotlinx.coroutines.launch
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -61,6 +77,50 @@ private val BarBg = Color(0xFF0B1118)
 private val Accent = Color(0xFF38BDF8)
 private val Muted = Color(0xFF8CA0B3)
 
+/** Tirer vers le bas = actualiser les données (station, prévisions, Netatmo) ; l'animation s'affiche pendant le chargement. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RefreshBox(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                try {
+                    WeatherRepository.refresh(ctx, force = true)
+                    WidgetRefresh.all(ctx)
+                } finally {
+                    refreshing = false
+                }
+            }
+        },
+        state = state,
+        indicator = {},
+    ) {
+        content()
+        val pull = state.distanceFraction.coerceIn(0f, 1f)
+        if (refreshing || pull > 0.05f) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 10.dp)
+                    .graphicsLayer { alpha = if (refreshing) 1f else pull }
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF16222E)),
+                contentAlignment = Alignment.Center,
+            ) {
+                WxLottie(R.raw.lt_refresh, Modifier.size(34.dp), contentScale = ContentScale.Fit, still = 0.2f)
+            }
+        }
+    }
+}
+
 @Composable
 private fun MainScreen(tick: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -69,7 +129,7 @@ private fun MainScreen(tick: Int) {
     Column(Modifier.fillMaxSize().background(BarBg)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == 0) {
-                SheetHost(tile = tile, onTile = { tileId = it.id }, onClose = null)
+                RefreshBox { SheetHost(tile = tile, onTile = { tileId = it.id }, onClose = null) }
             } else {
                 SettingsScreen(tick, embedded = true)
             }

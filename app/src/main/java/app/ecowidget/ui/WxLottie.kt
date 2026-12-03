@@ -1,0 +1,165 @@
+package app.ecowidget.ui
+
+import android.provider.Settings
+import androidx.annotation.RawRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import app.ecowidget.R
+import app.ecowidget.data.DetailInputs
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+
+/*
+ * Petites animations Lottie de l'appli (dessinées dans tools/make_lottie.py).
+ * Règles : elles se mettent en pause quand l'appli n'est plus au premier plan, et s'arrêtent
+ * si l'utilisateur a désactivé les animations d'Android (image fixe à la place).
+ */
+
+/** Vrai si les animations sont désactivées dans les réglages Android (accessibilité / options pour développeurs). */
+@Composable
+private fun rememberMotionReduced(): Boolean {
+    val ctx = LocalContext.current
+    return remember {
+        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+}
+
+/** Vrai tant que l'écran est au premier plan. */
+@Composable
+private fun rememberResumed(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return resumed
+}
+
+/**
+ * Une animation Lottie.
+ * [still] : position (0..1) de l'image fixe affichée si les animations sont désactivées.
+ * [once] : joue une seule fois et reste sur la dernière image (coche, croix).
+ */
+@Composable
+fun WxLottie(
+    @RawRes res: Int,
+    modifier: Modifier = Modifier,
+    speed: Float = 1f,
+    alpha: Float = 1f,
+    once: Boolean = false,
+    still: Float = if (once) 1f else 0.3f,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val reduced = rememberMotionReduced()
+    val resumed = rememberResumed()
+    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(res))
+    val progress by animateLottieCompositionAsState(
+        composition,
+        iterations = if (once) 1 else LottieConstants.IterateForever,
+        isPlaying = resumed && !reduced,
+        speed = speed,
+        restartOnPlay = false,
+    )
+    LottieAnimation(
+        composition = composition,
+        progress = { if (reduced) still else progress },
+        modifier = modifier.alpha(alpha),
+        contentScale = contentScale,
+    )
+}
+
+/** Une couche d'ambiance : l'animation, son opacité et sa vitesse. */
+class WxLayer(@RawRes val res: Int, val alpha: Float, val speed: Float = 1f)
+
+/** Ambiance météo : plusieurs couches superposées, de l'arrière vers l'avant. */
+class WxScene(val layers: List<WxLayer>) {
+
+    companion object {
+        /**
+         * Choisit l'ambiance d'après le ciel du moment, la pluie mesurée par la station et les rafales.
+         * Retourne null sans aucune donnée (rien n'est animé).
+         */
+        fun from(i: DetailInputs): WxScene? {
+            val f = i.forecast
+            val s = i.snap
+            val code: Int = f?.code ?: -1
+            val day = f?.isDay ?: true
+            val raining = s?.isRaining == true
+            val rate = s?.rainRate
+            if (f?.code == null && !raining) return null
+
+            val layers = ArrayList<WxLayer>()
+            // intensité de la pluie : débit mesuré, sinon déduit du code météo
+            fun rainLevel(): Int = when {
+                raining && rate != null -> if (rate < 0.5) 0 else if (rate < 4.0) 1 else 2
+                code in intArrayOf(51, 53, 55, 56, 57, 61, 66) -> 0
+                code in intArrayOf(65, 67, 82, 99) -> 2
+                else -> 1
+            }
+
+            when {
+                code in intArrayOf(95, 96, 99) -> {
+                    layers += WxLayer(R.raw.lt_clouds_dark, 0.7)
+                    layers += WxLayer(R.raw.lt_rain, 0.8, 1.4f)
+                    layers += WxLayer(R.raw.lt_storm, 1f)
+                }
+                raining || code in intArrayOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82) -> {
+                    val lv = rainLevel()
+                    layers += WxLayer(R.raw.lt_clouds_dark, if (lv == 0) 0.45 else 0.65)
+                    layers += WxLayer(R.raw.lt_rain, doubleArrayOf(0.45, 0.7, 0.9)[lv].toFloat(), floatArrayOf(0.7f, 1f, 1.4f)[lv])
+                }
+                code in intArrayOf(71, 73, 75, 77, 85, 86) -> {
+                    layers += WxLayer(R.raw.lt_clouds_dark, 0.5)
+                    layers += WxLayer(R.raw.lt_snow, 0.9, if (code == 71) 0.8f else if (code == 75 || code == 86) 1.5f else 1f)
+                }
+                code == 45 || code == 48 -> layers += WxLayer(R.raw.lt_fog, 0.45)
+                code == 3 -> layers += WxLayer(R.raw.lt_clouds, 0.6)
+                code == 2 -> {
+                    layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.7)
+                    layers += WxLayer(R.raw.lt_clouds, 0.5)
+                }
+                else -> layers += WxLayer(if (day) R.raw.lt_sun else R.raw.lt_night, 0.85)
+            }
+            // vent fort : traits qui défilent, plus vite quand les rafales augmentent
+            val gust = s?.windGust
+            if (gust != null && gust >= 40.0) {
+                layers += WxLayer(R.raw.lt_wind, 0.5, (gust / 40.0).coerceIn(0.8, 2.0).toFloat())
+            }
+            return WxScene(layers)
+        }
+
+        /** Pluie annoncée dans l'heure et pas encore là : le parapluie s'ouvre sur la fiche Pluie. */
+        fun rainImminent(i: DetailInputs): Boolean {
+            val m = i.forecast?.nextRainMin ?: return false
+            return i.snap?.isRaining != true && m in 1..90
+        }
+    }
+}
+
+/** Ambiance dessinée derrière l'en-tête d'une fiche. */
+@Composable
+fun WxBackdrop(scene: WxScene, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        scene.layers.forEach { l ->
+            WxLottie(l.res, Modifier.fillMaxSize(), speed = l.speed, alpha = l.alpha)
+        }
+    }
+}

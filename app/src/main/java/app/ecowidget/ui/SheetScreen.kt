@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,7 +90,7 @@ private fun Hue.alpha(a: Float): Color = Color(c).copy(alpha = a)
 // ───────────────────────────── Écran ─────────────────────────────
 
 @Composable
-fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?) {
+fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?, scene: WxScene? = null, umbrella: Boolean = false) {
     Column(
         modifier = Modifier.fillMaxSize().background(Dim).statusBarsPadding(),
     ) {
@@ -105,11 +106,17 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?) {
                 .padding(top = 10.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4D61)))
+            // Zone d'en-tête : l'ambiance météo est dessinée derrière la poignée, le titre et le bandeau des fiches.
+            Box(Modifier.fillMaxWidth()) {
+                if (scene != null) WxBackdrop(scene, Modifier.matchParentSize())
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4D61)))
+                    }
+                    Header(sheet, onClose, umbrella && sheet.tile == Tile.RAIN)
+                    ChipNav(sheet, onTile)
+                }
             }
-            Header(sheet, onClose)
-            ChipNav(sheet, onTile)
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -121,13 +128,16 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?) {
 }
 
 @Composable
-private fun Header(sheet: Sheet, onClose: (() -> Unit)?) {
+private fun Header(sheet: Sheet, onClose: (() -> Unit)?, umbrella: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
+        if (umbrella) {
+            // Pluie annoncée dans l'heure : le parapluie s'ouvre à la place de l'icône
+            WxLottie(R.raw.lt_umbrella, Modifier.size(52.dp), contentScale = ContentScale.Fit, still = 0.3f)
+        } else Box(
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(sheet.hue.alpha(0.16f)),
             contentAlignment = Alignment.Center,
         ) {

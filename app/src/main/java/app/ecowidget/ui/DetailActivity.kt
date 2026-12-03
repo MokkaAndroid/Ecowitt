@@ -80,7 +80,9 @@ internal fun SheetHost(tile: Tile, onTile: (Tile) -> Unit, onClose: (() -> Unit)
         runCatching { SheetBuilder.build(tile, inputs) }.getOrElse { errorSheet(tile, it) }
     }
     // Une fiche différente repart en haut de page.
-    key(sheet.tile) { SheetScreen(sheet, onTile, onClose) }
+    val scene = remember(inputs) { runCatching { WxScene.from(inputs) }.getOrNull() }
+    val umbrella = remember(inputs) { WxScene.rainImminent(inputs) }
+    key(sheet.tile) { SheetScreen(sheet, onTile, onClose, scene, umbrella) }
 }
 
 private fun errorSheet(tile: Tile, e: Throwable): Sheet = Sheet(
