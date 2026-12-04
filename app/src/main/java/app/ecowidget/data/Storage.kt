@@ -415,6 +415,13 @@ object Storage {
 
     fun saveAirError(ctx: Context, message: String?) = putOrRemove(ctx, "air_error", message)
 
+    /** La carte « Connecte ta station » du premier lancement a été écartée. */
+    fun onboardDismissed(ctx: Context): Boolean = plain(ctx).getBoolean("onboard_dismissed", false)
+
+    fun saveOnboardDismissed(ctx: Context, v: Boolean) {
+        plain(ctx).edit().putBoolean("onboard_dismissed", v).apply()
+    }
+
     // ---- Netatmo (optionnel) : identifiants et jetons chiffrés, dernière réponse en clair ----
 
     class NetatmoCreds(val clientId: String, val clientSecret: String, val refreshToken: String) {

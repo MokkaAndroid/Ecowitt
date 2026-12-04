@@ -90,7 +90,7 @@ private fun Hue.alpha(a: Float): Color = Color(c).copy(alpha = a)
 // ───────────────────────────── Écran ─────────────────────────────
 
 @Composable
-fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?, scene: WxScene? = null, umbrella: Boolean = false) {
+fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?, scene: WxScene? = null, animIcon: Int? = null) {
     Column(
         modifier = Modifier.fillMaxSize().background(Dim).statusBarsPadding(),
     ) {
@@ -113,7 +113,7 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?, sc
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4D61)))
                     }
-                    Header(sheet, onClose, umbrella && sheet.tile == Tile.RAIN)
+                    Header(sheet, onClose, animIcon)
                     ChipNav(sheet, onTile)
                 }
             }
@@ -128,15 +128,15 @@ fun SheetScreen(sheet: Sheet, onTile: (Tile) -> Unit, onClose: (() -> Unit)?, sc
 }
 
 @Composable
-private fun Header(sheet: Sheet, onClose: (() -> Unit)?, umbrella: Boolean = false) {
+private fun Header(sheet: Sheet, onClose: (() -> Unit)?, animIcon: Int? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (umbrella) {
-            // Pluie annoncée dans l'heure : le parapluie s'ouvre à la place de l'icône
-            WxLottie(R.raw.lt_umbrella, Modifier.size(52.dp), contentScale = ContentScale.Fit, still = 0.3f)
+        if (animIcon != null) {
+            // Situation particulière (pluie annoncée, gel, UV…) : une petite animation remplace l'icône fixe
+            WxLottie(animIcon, Modifier.size(52.dp), contentScale = ContentScale.Fit, still = 0.3f)
         } else Box(
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(sheet.hue.alpha(0.16f)),
             contentAlignment = Alignment.Center,

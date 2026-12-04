@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.ecowidget.R
 import app.ecowidget.data.DetailInputs
+import app.ecowidget.data.Tile
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -144,6 +145,51 @@ class WxScene(val layers: List<WxLayer>) {
                 layers += WxLayer(R.raw.lt_wind, 0.5f, (gust / 40.0).coerceIn(0.8, 2.0).toFloat())
             }
             return WxScene(layers)
+        }
+
+        /**
+         * Icône animée qui remplace l'icône fixe de l'en-tête d'une fiche, selon la situation (null = icône normale).
+         * Pluie : parapluie si la pluie arrive, soleil si rien n'est prévu · Température : gel ou canicule ·
+         * Soleil : UV élevé, sinon arc du soleil de jour · Neige, Pression, Air : toujours animées.
+         */
+        fun iconFor(tile: Tile, i: DetailInputs): Int? {
+            val s = i.snap
+            val f = i.forecast
+            return when (tile) {
+                Tile.RAIN -> when {
+                    rainImminent(i) -> R.raw.lt_umbrella
+                    s?.isRaining != true && f != null && f.nextRainMin == null && dryAhead(i) -> R.raw.lt_dry
+                    else -> null
+                }
+                Tile.TEMP -> {
+                    val t = s?.outdoorTemp
+                    when {
+                        t != null && t >= 30.0 -> R.raw.lt_heat
+                        frostRisk(i) -> R.raw.lt_frost
+                        else -> null
+                    }
+                }
+                Tile.SNOW -> R.raw.lt_snowline
+                Tile.PRESS -> R.raw.lt_gauge
+                Tile.SUN -> if ((s?.uvi ?: 0.0) >= 6.0) R.raw.lt_uv else if (f?.isDay == true) R.raw.lt_sunarc else null
+                Tile.AIR -> R.raw.lt_particles
+                else -> null
+            }
+        }
+
+        /** Aucune pluie probable dans les 12 prochaines heures. */
+        private fun dryAhead(i: DetailInputs): Boolean {
+            val f = i.forecast ?: return false
+            val ahead = f.hours.filter { it.tSec in i.nowSec..(i.nowSec + 12 * 3600) }
+            return ahead.isNotEmpty() && ahead.all { (it.popPct ?: 0.0) < 25.0 }
+        }
+
+        /** Gel : température actuelle ≤ 1,5 °C, ou ≤ 0,5 °C annoncé dans les 12 prochaines heures. */
+        private fun frostRisk(i: DetailInputs): Boolean {
+            val t = i.snap?.outdoorTemp
+            if (t != null && t <= 1.5) return true
+            val f = i.forecast ?: return false
+            return f.hours.any { it.tSec in i.nowSec..(i.nowSec + 12 * 3600) && (it.temp ?: 99.0) <= 0.5 }
         }
 
         /** Pluie annoncée dans l'heure et pas encore là : le parapluie s'ouvre sur la fiche Pluie. */

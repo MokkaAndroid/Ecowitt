@@ -74,8 +74,11 @@ def fill(col, op=100):
     return {"ty": "fl", "c": P(col), "o": _p(op), "r": 1, "bm": 0, "nm": "f"}
 
 
-def stroke(col, w, op=100):
-    return {"ty": "st", "c": P(col), "o": _p(op), "w": P(w), "lc": 2, "lj": 2, "bm": 0, "nm": "s"}
+def stroke(col, w, op=100, dash=None):
+    d = {"ty": "st", "c": P(col), "o": _p(op), "w": P(w), "lc": 2, "lj": 2, "bm": 0, "nm": "s"}
+    if dash:
+        d["d"] = [{"n": "d", "nm": "dash", "v": P(dash[0])}, {"n": "g", "nm": "gap", "v": P(dash[1])}]
+    return d
 
 
 def radial(col, a0, a1, radius):
@@ -394,6 +397,146 @@ def cross():
     return comp("cross", 100, 100, total, [layer("cross", [grp([ring, l1, l2], p=(50, 50), a=(50, 50), r=shake, nm="all")], op=total)])
 
 
+# ───────────── lot 2 (icônes 120 × 120) ─────────────
+
+def arc_pts(cx, cy, r, a0, a1, n=24):
+    """Points d'un arc de cercle (angles en degrés, y vers le bas)."""
+    return [[cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))] for i in range(n + 1)]
+
+
+def rays(n, r0, r1, w, col, op=90):
+    return [grp([path([[0, -r0], [0, -r1]]), stroke(col, w, op)], r=i * 360 / n, nm="ray") for i in range(n)]
+
+
+def dry():
+    """Pas de pluie prévue : un petit nuage s'éloigne et laisse le soleil."""
+    total = 120
+    sunp = (46, 66)
+    sun_g = grp([ell(0, 0, 34), fill(SUN)], p=sunp, nm="disc")
+    rot = grp(rays(8, 24, 31, 3.2, SUN), p=sunp, r=A([kf(0, 0), kf(total, 90)]), nm="rays")
+    cl = grp([grp(cloud_shapes() + [fill(hexc("#CBD5E1"))], s=(46, 46), nm="c")],
+             p=A([kf(0, [58, 52]), kf(total, [112, 34])]),
+             o=A([kf(0, 0), kf(18, 85), kf(80, 85), kf(total, 0)]), nm="cloud")
+    return comp("dry", 120, 120, total, [layer("dry", [sun_g, rot, cl], op=total)])
+
+
+def frost():
+    """Risque de gel : cristal de glace qui tourne lentement et scintille."""
+    total = 240
+    ice = hexc("#8EC9FF")
+    arm = [path([[0, 0], [0, -40]]), path([[0, -26], [-10, -36]]), path([[0, -26], [10, -36]]),
+           path([[0, -14], [-7, -21]]), path([[0, -14], [7, -21]])]
+    arms = [grp(arm + [stroke(ice, 3.4)], r=i * 60, nm="arm") for i in range(6)]
+    crystal = grp(arms + [grp([ell(0, 0, 9), fill(hexc("#E0F2FE"))], nm="core")], p=(60, 60),
+                  r=A([kf(0, 0), kf(total, 60)]), s=sine([100, 100], [6, 6], 120, 0, total, 2), nm="crystal")
+    sparks = []
+    for (x, y, T, ph) in ((18, 22, 60, 0), (102, 30, 80, 20), (96, 100, 120, 40), (20, 94, 60, 30)):
+        sparks.append(grp([path(star_pts(5), True), fill(hexc("#E0F2FE"))], p=(x, y), o=sine(55, 45, T, ph, total),
+                          s=sine([100, 100], [30, 30], T, ph, total, 2), nm="spark"))
+    return comp("frost", 120, 120, total, [layer("frost", [crystal] + sparks, op=total)])
+
+
+def heat():
+    """Canicule : thermomètre dont le mercure monte."""
+    total = 120
+    red, line = hexc("#F87171"), hexc("#E2E8F0")
+    tube = grp([rect(0, 0, 18, 66, 9), stroke(line, 3.2)], p=(60, 44), nm="tube")
+    bulb = grp([ell(0, 0, 32), stroke(line, 3.2)], p=(60, 88), nm="bulb")
+    bulb_fill = grp([ell(0, 0, 22), fill(red)], p=(60, 88), nm="bulbfill")
+    lvl = A([kf(0, [100, 30], ease=EASE_OUT), kf(55, [100, 100], ease=EASE), kf(100, [100, 100], ease=EASE), kf(118, [100, 30]), kf(120, [100, 30])])
+    merc = grp([rect(0, -30, 7, 60, 3.5), fill(red)], p=(60, 80), s=lvl, nm="mercury")
+    return comp("heat", 120, 120, total, [layer("heat", [merc, bulb_fill, bulb, tube], op=total)])
+
+
+def snowline():
+    """Limite de neige : montagne, trait d'altitude qui oscille et flocons."""
+    total = 240
+    rock, snowc = hexc("#52627A"), hexc("#F1F5F9")
+    mount = grp([path([[8, 98], [46, 32], [68, 62], [82, 44], [114, 98]], True), fill(rock)], nm="mountain")
+    cap = grp([path([[46, 32], [34, 54], [41, 50], [47, 56], [54, 50], [58, 54]], True), fill(snowc)], nm="cap")
+    line = grp([path([[8, 0], [112, 0]]), stroke(hexc("#8EC9FF"), 2.6, 90, dash=(7, 5))],
+               p=sine([0, 70], [0, 4], 240, 0, total, 2), nm="line")
+    flakes = []
+    for x, T, ph in ((24, 120, 0), (70, 120, 55), (100, 80, 20)):
+        flakes.append(grp([ell(0, 0, 5), fill(snowc, 90)], p=travel([x, 6], [x + 6, 100], T, ph, total), nm="flake"))
+    return comp("snowline", 120, 120, total, [layer("snowline", [line, cap, mount] + flakes, op=total)])
+
+
+def sunarc():
+    """Lever / coucher : le soleil suit l'arc de la journée."""
+    total = 240
+    cx, cy, R = 60, 90, 46
+    horizon = grp([path([[10, cy], [110, cy]]), stroke(hexc("#94A3B8"), 2.4, 60)], nm="horizon")
+    arc = grp([path(arc_pts(cx, cy, R, 180, 360)), stroke(hexc("#94A3B8"), 2.2, 55, dash=(5, 6))], nm="arc")
+    n = 30
+    pos = A([kf(round(total * i / n, 3), [cx + R * math.cos(math.pi + math.pi * i / n), cy + R * math.sin(math.pi + math.pi * i / n)]) for i in range(n + 1)])
+    fade = A([kf(0, 0), kf(20, 100), kf(220, 100), kf(total, 0)])
+    sun_ = grp([grp([ell(0, 0, 44), radial(SUN, 40, 0, 22)], nm="glow"), grp([ell(0, 0, 18), fill(SUN)], nm="disc")], p=pos, o=fade, nm="sun")
+    return comp("sunarc", 120, 120, total, [layer("sunarc", [sun_, arc, horizon], op=total)])
+
+
+def gauge():
+    """Pression : baromètre dont l'aiguille oscille doucement."""
+    total = 120
+    base = grp([path(arc_pts(60, 74, 42, 150, 390, 40)), stroke(hexc("#475569"), 7, 100)], nm="track")
+    acc = grp([path(arc_pts(60, 74, 42, 150, 270, 24)), stroke(hexc("#38BDF8"), 7, 100)], nm="accent")
+    ticks = [grp([path([[0, -35], [0, -30]]), stroke(hexc("#94A3B8"), 2, 70)], p=(60, 74), r=-120 + i * 60, nm="tick") for i in range(5)]
+    needle = grp([path([[0, 6], [0, -30]]), stroke(hexc("#F1F5F9"), 3.6), grp([ell(0, 0, 11), fill(hexc("#F1F5F9"))], nm="pivot")],
+                 p=(60, 74), r=sine(0, 30, 120, 0, total), nm="needle")
+    return comp("gauge", 120, 120, total, [layer("gauge", [needle, acc, base] + ticks, op=total)])
+
+
+def particles():
+    """Air et pollens : particules qui flottent."""
+    total = 240
+    rnd = random.Random(21)
+    cols = [hexc("#FDE68A"), hexc("#34D399"), hexc("#A7F3D0"), hexc("#FCD34D")]
+    dots = []
+    for _ in range(18):
+        x, y = rnd.uniform(14, 106), rnd.uniform(14, 106)
+        r = rnd.uniform(2.2, 5.2)
+        T = rnd.choice([60, 80, 120, 240])
+        dots.append(grp([ell(0, 0, r * 2), fill(rnd.choice(cols), rnd.choice([55, 70, 90]))],
+                        p=sine([x, y], [rnd.uniform(5, 13), rnd.uniform(5, 13)], T, rnd.uniform(0, T), total, 2), nm="dot"))
+    return comp("particles", 120, 120, total, [layer("particles", dots, op=total)])
+
+
+def uv():
+    """Indice UV élevé : soleil qui pulse avec des ondes."""
+    total = 90
+    c = (60, 60)
+    rings = []
+    for ph in (0, 45):
+        rings.append(grp([ell(0, 0, 52), stroke(SUN, 2.6)], p=c, s=travel([100, 100], [215, 215], 90, ph, total),
+                         o=travel(70, 0, 90, ph, total), nm="ring"))
+    disc = grp([ell(0, 0, 34), fill(SUN)], p=c, nm="disc")
+    rot = grp(rays(10, 24, 31, 3.2, SUN), p=c, r=A([kf(0, 0), kf(total, 36)]), nm="rays")
+    return comp("uv", 120, 120, total, [layer("uv", [disc, rot] + rings, op=total)])
+
+
+def offline():
+    """Station déconnectée : ondes qui cherchent le signal, barrées."""
+    total = 60
+    grey = hexc("#94A3B8")
+    dot = grp([ell(0, 0, 11), fill(grey)], p=(60, 88), nm="dot")
+    arcs = [grp([path(arc_pts(60, 88, r, 228, 312, 16)), stroke(grey, 5.5, sine(58, 32, 60, i * 20, total))], nm="arc") for i, r in enumerate((20, 34, 48))]
+    slash = grp([path([[28, 26], [94, 102]]), stroke(hexc("#F59E0B"), 5.5)], nm="slash")
+    return comp("offline", 120, 120, total, [layer("offline", [slash, dot] + arcs, op=total)])
+
+
+def welcome():
+    """Premier lancement : une station qui émet, à connecter."""
+    total = 120
+    metal, acc = hexc("#CBD5E1"), hexc("#38BDF8")
+    mast = grp([path([[0, 0], [0, 58]]), stroke(metal, 4.2)], p=(60, 42), nm="mast")
+    base = grp([rect(0, 0, 34, 6, 3), fill(hexc("#64748B"))], p=(60, 103), nm="base")
+    panel = grp([rect(0, 0, 26, 9, 2), fill(hexc("#1E3A5F")), stroke(metal, 1.8)], p=(60, 76), nm="panel")
+    cups = [grp([path([[0, 0], [0, -14]]), stroke(metal, 2.6), grp([ell(0, -14, 9), fill(acc)], nm="cup")], r=i * 120, nm="arm") for i in range(3)]
+    spin = grp(cups + [grp([ell(0, 0, 7), fill(metal)], nm="hub")], p=(60, 40), r=A([kf(0, 0), kf(total, 720)]), nm="spin")
+    waves = [grp([path(arc_pts(60, 40, r, -62, 12, 14)), stroke(acc, 4, sine(55, 40, 60, -i * 14, total))], nm="wave") for i, r in enumerate((30, 42, 54))]
+    return comp("welcome", 120, 120, total, [layer("welcome", [spin, panel, mast, base] + waves, op=total)])
+
+
 if __name__ == "__main__":
     save("lt_sun", sun())
     save("lt_night", night())
@@ -408,3 +551,13 @@ if __name__ == "__main__":
     save("lt_refresh", refresh())
     save("lt_check", check())
     save("lt_cross", cross())
+    save("lt_dry", dry())
+    save("lt_frost", frost())
+    save("lt_heat", heat())
+    save("lt_snowline", snowline())
+    save("lt_sunarc", sunarc())
+    save("lt_gauge", gauge())
+    save("lt_particles", particles())
+    save("lt_uv", uv())
+    save("lt_offline", offline())
+    save("lt_welcome", welcome())

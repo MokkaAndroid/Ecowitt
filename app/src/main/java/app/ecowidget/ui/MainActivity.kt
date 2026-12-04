@@ -9,6 +9,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.font.FontWeight
+import app.ecowidget.data.Storage
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -121,6 +129,62 @@ private fun RefreshBox(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Bandeau flottant en bas de la fiche Météo :
+ * – premier lancement (aucune station connectée) : carte d'accueil avec accès direct aux Réglages ;
+ * – station connectée mais sans mesure depuis 30 min ou plus : « Station déconnectée ».
+ */
+@Composable
+private fun StatusOverlay(tick: Int, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val version by WidgetRefresh.version.collectAsState()
+    var dismissed by remember { mutableStateOf(Storage.onboardDismissed(ctx)) }
+    val configured = remember(version, tick) { Storage.credentials(ctx).isComplete }
+    val ageMin = remember(version, tick) {
+        WeatherRepository.cached(ctx).snapshot?.observedAtSec?.let { ((System.currentTimeMillis() / 1000 - it) / 60).toInt() }
+    }
+    when {
+        !configured && !dismissed -> Row(
+            modifier
+                .padding(12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF16222E))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WxLottie(R.raw.lt_welcome, Modifier.size(72.dp), contentScale = ContentScale.Fit)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Connecte ta station", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Ajoute tes identifiants Ecowitt pour voir tes mesures. Sans station, l'appli affiche les prévisions.",
+                    color = Muted, fontSize = 13.sp,
+                )
+                Row {
+                    TextButton(onClick = onOpenSettings) { Text("Connecter", color = Accent) }
+                    TextButton(onClick = {
+                        Storage.saveOnboardDismissed(ctx, true)
+                        dismissed = true
+                    }) { Text("Plus tard", color = Muted) }
+                }
+            }
+        }
+        configured && ageMin != null && ageMin >= 30 -> Row(
+            modifier
+                .padding(12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF2B2114))
+                .padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WxLottie(R.raw.lt_offline, Modifier.size(36.dp), contentScale = ContentScale.Fit)
+            Spacer(Modifier.width(6.dp))
+            val ago = if (ageMin >= 60) "${ageMin / 60} h" else "$ageMin min"
+            Text("Station déconnectée · dernière mesure il y a $ago", color = Color(0xFFFBBF24), fontSize = 13.sp)
+        }
+    }
+}
+
 @Composable
 private fun MainScreen(tick: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -130,6 +194,7 @@ private fun MainScreen(tick: Int) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == 0) {
                 RefreshBox { SheetHost(tile = tile, onTile = { tileId = it.id }, onClose = null) }
+                StatusOverlay(tick, onOpenSettings = { tab = 1 }, modifier = Modifier.align(Alignment.BottomCenter))
             } else {
                 SettingsScreen(tick, embedded = true)
             }
